@@ -46,12 +46,13 @@ uint32_t dw_pll_read_khz(const dw_dvfs_platform_ops_t *ops, dw_power_domain_t do
     return pll_con1_to_khz(ops->mmio_read32(ops->ctx, ops->apmixed_base, off));
 }
 
-bool dw_pll_set_opp(const dw_dvfs_platform_ops_t *ops,
-                    dw_power_domain_t domain,
-                    const dw_opp_entry_t *opp,
-                    bool scaling_up)
+bool dw_pll_set_freq_khz(const dw_dvfs_platform_ops_t *ops,
+                         dw_power_domain_t domain,
+                         uint32_t freq_khz,
+                         uint8_t posdiv_sel,
+                         bool scaling_up)
 {
-    if (!ops || !ops->apmixed_base || !opp) {
+    if (!ops || !ops->apmixed_base || freq_khz == 0U) {
         return false;
     }
     uint32_t off = domain_con1_offset(domain);
@@ -77,8 +78,8 @@ bool dw_pll_set_opp(const dw_dvfs_platform_ops_t *ops,
 
     uint32_t con1 = ops->mmio_read32(ops->ctx, ops->apmixed_base, off);
     uint32_t cur_posdiv_sel = (con1 >> 24) & 7U;
-    uint32_t new_posdiv_sel = opp->posdiv_sel & 7U;
-    uint32_t vco_khz = opp->freq_khz << new_posdiv_sel;
+    uint32_t new_posdiv_sel = posdiv_sel & 7U;
+    uint32_t vco_khz = freq_khz << new_posdiv_sel;
     uint32_t new_dds = pll_khz_to_dds(vco_khz);
 
     if (new_posdiv_sel == cur_posdiv_sel) {
@@ -109,4 +110,15 @@ bool dw_pll_set_opp(const dw_dvfs_platform_ops_t *ops,
         ops->udelay(ops->ctx, 20U);
     }
     return true;
+}
+
+bool dw_pll_set_opp(const dw_dvfs_platform_ops_t *ops,
+                    dw_power_domain_t domain,
+                    const dw_opp_entry_t *opp,
+                    bool scaling_up)
+{
+    if (!opp) {
+        return false;
+    }
+    return dw_pll_set_freq_khz(ops, domain, opp->freq_khz, opp->posdiv_sel, scaling_up);
 }

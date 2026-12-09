@@ -94,6 +94,15 @@ typedef struct dw_dvfs_tuning {
     bool     enable_cpu_dvfs;          /* Default: true */
     bool     enable_gpu_dvfs;          /* Default: true (PLL scaling) */
     bool     start_in_boot_hold;       /* Default: true (max perf until UI ready) */
+    /*
+     * Continuous (stepless) GPU frequency scaling knobs.
+     * NOTE: Default gpu_max_freq_khz is temporarily capped at 850000 kHz (850 MHz @ 800 mV)
+     * until Phase 2 thermal/power optimization is complete; planned raise to 950000 kHz.
+     */
+    uint32_t gpu_max_freq_khz;         /* Default: 850000 kHz (temporary; planned 950000 kHz) */
+    uint32_t gpu_step_khz;             /* Default: 5000 kHz (5 MHz continuous quantization) */
+    uint32_t gpu_target_util_pct;      /* Default: 70 (target GPU busy % for continuous scaling) */
+    uint32_t gpu_down_rate_limit_ms;   /* Default: 60 ms (smooth ramp-down damping) */
 } dw_dvfs_tuning_t;
 
 /* Per-cluster utilization window reported by host OS scheduler bridge. */

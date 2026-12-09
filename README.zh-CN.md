@@ -30,7 +30,7 @@ DVFS 引擎采用纯标准 C99 实现，零内核头文件依赖，可在 XNU、
 | `CPU_LITTLE`（6×A55） | `ARMPLL_LL` / `VPROC12` + `VSRAM_PROC12` | 16 档 | `500 – 1700 MHz`（`650 – 962.5 mV`） | 能效拐点 `1375 MHz` |
 | `CPU_BIG`（2×A75） | `ARMPLL_L` / `VPROC11` + `VSRAM_PROC11` | 16 档 | `850 – 2000 MHz`（`675 – 1087.5 mV`） | 能效拐点 `1621 MHz` |
 | `CCI` | `CCIPLL` / 共享 `VPROC12` + `VSRAM_PROC12` | — | `500 – 1187 MHz` | 与 `CPU_LITTLE` 取最大轨压 |
-| `GPU`（Mali-G52 MC2） | `MFGPLL` / `VGPU` + `VSRAM_GPU` | 32 档 | `299 – 1000 MHz`（`612.5 – 950 mV`） | Step 4 待将触摸提频上限拉回 `850 MHz` |
+| `GPU`（Mali-G52 MC2） | `MFGPLL` / `VGPU` + `VSRAM_GPU` | 32 档 + 5 MHz 无级 DDS | `299 – 1000 MHz`（`612.5 – 950 mV`） | `400–850 MHz` 无级调节（同压跳过 PWRAP）；`850 MHz` 为临时上限，待 Phase 2 温控/能效优化后放开至 `950 MHz` |
 
 **MT6358 硬件安全铁律（`dw_pmic_mt6358.h`）**：
 - 线性电压步进：`500000 uV + step * 6250 uV`，硬上限 `step <= 99`（`1118.75 mV`）。

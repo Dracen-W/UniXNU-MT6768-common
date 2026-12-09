@@ -15,6 +15,7 @@ typedef struct mock_hw {
     uint32_t wacs_fsm;
     int      lock_depth;
     int      invariant_violations;
+    uint64_t pwrap_writes;
 } mock_hw_t;
 
 static void check_rail_invariant(mock_hw_t *hw, uint32_t vp_reg, uint32_t vs_reg, const char *name)
@@ -69,6 +70,7 @@ static void mock_mmio_write32(void *ctx, uintptr_t base, uint32_t off, uint32_t 
             uint32_t reg = ((val >> 16) & 0x7FFFU) << 1;
             if (is_write) {
                 uint32_t data = val & 0xFFFFU;
+                h->pwrap_writes++;
                 h->pmic_regs[reg] = data;
                 /* Mirror ELR/CON writes into DBG registers */
                 if (reg == MT6358_VPROC11_ELR0) {
@@ -232,9 +234,63 @@ int main(void)
     assert(dw_dvfs_report_gpu_window(&gpu_ui, &gdec) == 0);
     assert(gdec.want_power_gate == false);
     assert(gdec.target_freq_khz >= 586000U);
+    /* 8. Test instant touch-boost GPU nudge from idle 299 MHz */
+    hw.now_ns += 100000000ULL;
+    gpu_idle.now_ns = hw.now_ns;
+    assert(dw_dvfs_report_gpu_window(&gpu_idle, &gdec) == 0);
+    assert(gdec.target_freq_khz == 299000U);
+    hw.now_ns += 5000000ULL;
+    dw_dvfs_boost(DW_QOS_UI, 80U, hw.now_ns);
+    dw_dvfs_get_stats(&st);
+    assert(st.cur_freq_khz[DW_DOMAIN_GPU] >= 586000U);
+
+    /* 9. Test saturated GPU window ramps immediately to temporary 850 MHz cap */
+    hw.now_ns += 16000000ULL;
+    dw_gpu_window_sample_t gpu_sat = {
+        .now_ns = hw.now_ns, .busy_ns = 15000000ULL, .total_ns = 16000000ULL,
+        .idle_streak_ns = 0ULL, .peak_qos = DW_QOS_UI
+    };
+    assert(dw_dvfs_report_gpu_window(&gpu_sat, &gdec) == 0);
+    assert(gdec.target_freq_khz == 850000U);
+
+    /* 10. Test stepless 5 MHz continuous step inside same 6.25 mV envelope skips PWRAP */
+    hw.now_ns += 80000000ULL; /* expire down rate-limit & boost */
+    dw_gpu_window_sample_t gpu_mid = {
+        .now_ns = hw.now_ns, .busy_ns = 9000000ULL, .total_ns = 16000000ULL,
+        .idle_streak_ns = 0ULL, .peak_qos = DW_QOS_DF
+    };
+    uint64_t pwrap_before = hw.pwrap_writes;
+    assert(dw_dvfs_report_gpu_window(&gpu_mid, &gdec) == 0);
+    assert(gdec.target_freq_khz < 850000U && gdec.target_freq_khz > 700000U);
+    assert((gdec.target_freq_khz % 5000U) == 0U);
+    /* Next tiny step within same voltage bucket (e.g. +5..10 MHz) should skip PWRAP */
+    uint32_t f1 = gdec.target_freq_khz;
+    dw_opp_entry_t e1, e2;
+    assert(dw_opp_envelope_for_freq(DW_DOMAIN_GPU, f1, &e1));
+    assert(dw_opp_envelope_for_freq(DW_DOMAIN_GPU, f1 + 5000U, &e2));
+    if (e1.volt_step == e2.volt_step && e1.vsram_step == e2.vsram_step) {
+        pwrap_before = hw.pwrap_writes;
+        hw.now_ns += 16000000ULL;
+        /* Pick util=71% so raw_khz stays inside the same 6.25 mV voltage bucket */
+        dw_opp_entry_t e_step;
+        uint32_t expected_next = (((f1 * 71U) / 70U) + 4999U) / 5000U * 5000U;
+        assert(dw_opp_envelope_for_freq(DW_DOMAIN_GPU, expected_next, &e_step));
+        if (e1.volt_step == e_step.volt_step && e1.vsram_step == e_step.vsram_step) {
+            dw_gpu_window_sample_t gpu_nudge = {
+                .now_ns = hw.now_ns, .busy_ns = (16000000ULL * 71ULL) / 100ULL, .total_ns = 16000000ULL,
+                .idle_streak_ns = 0ULL, .peak_qos = DW_QOS_DF
+            };
+            assert(dw_dvfs_report_gpu_window(&gpu_nudge, &gdec) == 0);
+            assert(gdec.target_freq_khz == expected_next);
+            assert(hw.pwrap_writes == pwrap_before);
+        }
+    }
+
+    dw_dvfs_get_stats(&st);
     assert(hw.invariant_violations == 0);
     assert(st.pmic_errors == 0);
 
-    printf("ALL MT6768 DVFS UNIT TESTS PASSED! (0 invariant violations, 0 PMIC errors)\n");
+    printf("ALL MT6768 DVFS UNIT TESTS PASSED! (0 invariant violations, 0 PMIC errors, GPU=%u kHz)\n",
+           st.cur_freq_khz[DW_DOMAIN_GPU]);
     return 0;
 }

@@ -107,12 +107,20 @@ bool dw_pmic_set_rail_tracked(const dw_dvfs_platform_ops_t *ops,
                               uint8_t target_vproc_step,
                               uint8_t target_vsram_step);
 
-/* Internal APMIXSYS PLL helpers (implemented in mt6768_pll.c) */
+/* Internal APMIXSYS PLL & continuous OPP envelope helpers */
 uint32_t dw_pll_read_khz(const dw_dvfs_platform_ops_t *ops, dw_power_domain_t domain);
+bool     dw_pll_set_freq_khz(const dw_dvfs_platform_ops_t *ops,
+                             dw_power_domain_t domain,
+                             uint32_t freq_khz,
+                             uint8_t posdiv_sel,
+                             bool scaling_up);
 bool     dw_pll_set_opp(const dw_dvfs_platform_ops_t *ops,
                         dw_power_domain_t domain,
                         const dw_opp_entry_t *opp,
                         bool scaling_up);
+bool     dw_opp_envelope_for_freq(dw_power_domain_t domain,
+                                  uint32_t freq_khz,
+                                  dw_opp_entry_t *out_opp);
 
 #ifdef __cplusplus
 }

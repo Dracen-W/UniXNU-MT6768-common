@@ -30,7 +30,7 @@ The DVFS engine is written in OS-agnostic C99 with zero kernel-header dependenci
 | `CPU_LITTLE` (6×A55) | `ARMPLL_LL` / `VPROC12` + `VSRAM_PROC12` | 16 | `500 – 1700 MHz` (`650 – 962.5 mV`) | `1375 MHz` |
 | `CPU_BIG` (2×A75) | `ARMPLL_L` / `VPROC11` + `VSRAM_PROC11` | 16 | `850 – 2000 MHz` (`675 – 1087.5 mV`) | `1621 MHz` |
 | `CCI` | `CCIPLL` / shared `VPROC12` + `VSRAM_PROC12` | — | `500 – 1187 MHz` | Tracks `CPU_LITTLE` max voltage |
-| `GPU` (Mali-G52 MC2) | `MFGPLL` / `VGPU` + `VSRAM_GPU` | 32 | `299 – 1000 MHz` (`612.5 – 950 mV`) | Step 4: tune touch-boost target to `850 MHz` |
+| `GPU` (Mali-G52 MC2) | `MFGPLL` / `VGPU` + `VSRAM_GPU` | 32 + 5 MHz stepless DDS | `299 – 1000 MHz` (`612.5 – 950 mV`) | Stepless `400–850 MHz` (`posdiv=4`, same-voltage skips PWRAP); `850 MHz` is temporary until Phase 2 thermal/power tuning raises it to `950 MHz` |
 
 **MT6358 Hardware Safety Invariants (`dw_pmic_mt6358.h`)**:
 - Linear voltage step: `500000 uV + step * 6250 uV`, hard ceiling `step <= 99` (`1118.75 mV`).

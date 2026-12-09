@@ -137,3 +137,45 @@ const dw_opp_entry_t *dw_dvfs_get_opp_table(dw_power_domain_t domain, size_t *ou
         return NULL;
     }
 }
+
+/*
+ * Resolve a safe continuous OPP envelope for any arbitrary freq_khz.
+ * Uses the lowest verified discrete OPP entry with freq_khz >= requested frequency
+ * for safe Vcore/Vsram/POSDIV bounds while preserving the exact requested freq_khz.
+ * On MT6768 GPU, 400..950 MHz shares posdiv_sel=2 (/4, VCO 1600..3800 MHz), so
+ * continuous DDS stepping stays glitch-free without divider changes.
+ */
+bool dw_opp_envelope_for_freq(dw_power_domain_t domain,
+                              uint32_t freq_khz,
+                              dw_opp_entry_t *out_opp)
+{
+    if (!out_opp) {
+        return false;
+    }
+    size_t count = 0U;
+    const dw_opp_entry_t *tbl = dw_dvfs_get_opp_table(domain, &count);
+    if (!tbl || count == 0U) {
+        return false;
+    }
+    if (freq_khz <= tbl[0].freq_khz) {
+        *out_opp = tbl[0];
+    } else if (freq_khz >= tbl[count - 1U].freq_khz) {
+        *out_opp = tbl[count - 1U];
+    } else {
+        *out_opp = tbl[count - 1U];
+        for (size_t i = 0U; i < count; ++i) {
+            if (tbl[i].freq_khz >= freq_khz) {
+                *out_opp = tbl[i];
+                out_opp->freq_khz = freq_khz;
+                break;
+            }
+        }
+    }
+    /* Keep Vgpu/Vproc within MT6358 Vsram-Vcore <= 200 mV tracking invariant (Vsram_min=850 mV -> Vcore>=650 mV). */
+    const uint32_t min_tracked_uv = MT6358_VSRAM_MIN_UV - 200000U;
+    if (out_opp->volt_uv < min_tracked_uv) {
+        out_opp->volt_uv = min_tracked_uv;
+        out_opp->volt_step = OPP_STEP(min_tracked_uv);
+    }
+    return true;
+}
