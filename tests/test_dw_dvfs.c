@@ -225,7 +225,10 @@ int main(void)
     dw_gpu_decision_t gdec;
     assert(dw_dvfs_report_gpu_window(&gpu_idle, &gdec) == 0);
     assert(gdec.want_power_gate == true);
-    assert(gdec.target_freq_khz == 299000U);
+    assert(gdec.target_freq_khz == 400000U);
+    dw_opp_entry_t idle_env;
+    assert(dw_opp_envelope_for_freq(DW_DOMAIN_GPU, gdec.target_freq_khz, &idle_env));
+    assert(idle_env.posdiv_sel == 2U);
 
     dw_gpu_window_sample_t gpu_ui = {
         .now_ns = hw.now_ns + 50000000ULL, .busy_ns = 25000000ULL, .total_ns = 50000000ULL,
@@ -234,11 +237,11 @@ int main(void)
     assert(dw_dvfs_report_gpu_window(&gpu_ui, &gdec) == 0);
     assert(gdec.want_power_gate == false);
     assert(gdec.target_freq_khz >= 586000U);
-    /* 8. Test instant touch-boost GPU nudge from idle 299 MHz */
+    /* 8. Test instant touch-boost GPU nudge from idle 400 MHz (posdiv_sel=2 floor) */
     hw.now_ns += 100000000ULL;
     gpu_idle.now_ns = hw.now_ns;
     assert(dw_dvfs_report_gpu_window(&gpu_idle, &gdec) == 0);
-    assert(gdec.target_freq_khz == 299000U);
+    assert(gdec.target_freq_khz == 400000U);
     hw.now_ns += 5000000ULL;
     dw_dvfs_boost(DW_QOS_UI, 80U, hw.now_ns);
     dw_dvfs_get_stats(&st);

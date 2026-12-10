@@ -316,7 +316,15 @@ static bool apply_gpu_continuous_unlocked(uint32_t target_khz, uint64_t now_ns)
         return false;
     }
     domain_state_t *ds = &g_gov.dom[DW_DOMAIN_GPU];
+    /*
+     * Keep live MFGPLL inside posdiv_sel=2 (/4, 400..950 MHz) even on idle:
+     * dropping below 400 MHz switches posdiv_sel 2->3 (/8) on a live PLL without
+     * muxing CLK_CFG_1 to 26 MHz, which glitches Mali-G52 into permanent MMU/JS timeout.
+     */
     uint32_t min_khz = tbl[0].freq_khz;
+    if (min_khz < 400000U) {
+        min_khz = 400000U;
+    }
     uint32_t max_khz = tbl[count - 1U].freq_khz;
     if (g_gov.tuning.gpu_max_freq_khz > 0U && g_gov.tuning.gpu_max_freq_khz < max_khz) {
         max_khz = g_gov.tuning.gpu_max_freq_khz;
@@ -647,6 +655,9 @@ int dw_dvfs_report_gpu_window(const dw_gpu_window_sample_t *s,
         max_khz = ds->thermal_cap_khz;
     }
     uint32_t min_khz = tbl[0].freq_khz;
+    if (min_khz < 400000U) {
+        min_khz = 400000U;
+    }
     uint32_t target_khz = cur_khz;
 
     if (want_gate) {
@@ -671,9 +682,8 @@ int dw_dvfs_report_gpu_window(const dw_gpu_window_sample_t *s,
                 uint64_t elapsed_ns = (s->now_ns >= ds->last_change_ns) ? (s->now_ns - ds->last_change_ns) : 0ULL;
                 if (elapsed_ns >= (uint64_t)g_gov.tuning.gpu_down_rate_limit_ms * kNsPerMs) {
                     target_khz = (cur_khz * 3U + raw_khz) / 4U;
-                    /* Keep active non-idle UI inside posdiv_sel=2 (400..950 MHz) for glitch-free DDS */
-                    if (s->busy_ns > 0ULL && target_khz < 400000U) {
-                        target_khz = 400000U;
+                    if (target_khz < min_khz) {
+                        target_khz = min_khz;
                     }
                 } else {
                     target_khz = cur_khz;
