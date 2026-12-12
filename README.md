@@ -51,3 +51,15 @@ The DVFS engine is written in OS-agnostic C99 with zero kernel-header dependenci
 - `mt6768-workqueue-parallelism.patch`
 - `mt6768-smp-flush-ttep.patch`
 - `mt6768-smp-el2-drop.patch`
+
+## Audio Core & CoreAudio HAL (`audio/` + `include/mt6768_audio/`)
+
+SoC-level MT6768 AFE playback and generic iOS CoreAudio HAL driver (board-specific SmartPA codecs such as Cirrus Logic CS35L41 stay in each device repository):
+
+| Path | Responsibility |
+| --- | --- |
+| `include/mt6768_audio/mt6768_audio_abi.h` | Shared 64 KiB DMA ring + `IOUserClient` selector ABI between MT6768 kernel audio services and userland CoreAudio HAL. |
+| `include/mt6768_audio/mt6768_afe.h` | OS-agnostic MT6768 AFE (`0x11220000`), TOPCKGEN/INFRA/APMIXED APLL1, and GPIO pinmux interface (`mt6768_afe_ops_t` + `mt6768_afe_board_cfg_t`). |
+| `audio/mt6768_afe.c` | Freestanding C11 implementation of AFE DL1 DMA (48 kHz 16-bit stereo), I2S3 standard AFE clock mode (`AFE_I2S_CON3 = 0x0A09`, `AUDIO_TOP_CON1` `I2S4_BCLK` un-gated), and ADDA routing. |
+| `audio/hal/mt6768_audio_plugin.c` | Clean-room iOS ARM64 CoreAudio `AudioServerPlugIn` exposing the 4 BuiltIn devices (`Speaker`, `Hawking`, `Actuator`, `Codec`) over the shared DMA ring. |
+| `tests/test_mt6768_afe.c` | Host unit tests verifying clock un-gating, GPIO pinmux, DL1 ring setup, `AFE_I2S_CON3 = 0x0A09`, and clean shutdown. |

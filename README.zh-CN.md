@@ -51,3 +51,15 @@ DVFS 引擎采用纯标准 C99 实现，零内核头文件依赖，可在 XNU、
 - `mt6768-workqueue-parallelism.patch`
 - `mt6768-smp-flush-ttep.patch`
 - `mt6768-smp-el2-drop.patch`
+
+## 音频核心与 CoreAudio HAL（`audio/` + `include/mt6768_audio/`）
+
+SoC 级 MT6768 AFE 播放核心与通用 iOS CoreAudio HAL 插件（具体机型的 SmartPA 功放如 Cirrus Logic CS35L41 与板级引脚参数保留在各设备仓库）：
+
+| 路径 | 职责 |
+| --- | --- |
+| `include/mt6768_audio/mt6768_audio_abi.h` | 内核音频服务与用户态 CoreAudio HAL 共享的 64 KiB DMA 环形缓冲及 `IOUserClient` ABI。 |
+| `include/mt6768_audio/mt6768_afe.h` | 操作系统无关的 MT6768 AFE（`0x11220000`）、TOPCKGEN/INFRA/APMIXED APLL1 与 GPIO 复用接口（`mt6768_afe_ops_t` + `mt6768_afe_board_cfg_t`）。 |
+| `audio/mt6768_afe.c` | 纯 C11 实现：AFE DL1 DMA（48 kHz 16-bit 立体声）、I2S3 标准 AFE 时钟模式（`AFE_I2S_CON3 = 0x0A09`，放开 `AUDIO_TOP_CON1` `I2S4_BCLK` 门控）与 ADDA 互连。 |
+| `audio/hal/mt6768_audio_plugin.c` | 洁净室 iOS ARM64 CoreAudio `AudioServerPlugIn`，暴露 4 个 BuiltIn 设备（`Speaker`、`Hawking`、`Actuator`、`Codec`）并对接共享 DMA 环。 |
+| `tests/test_mt6768_afe.c` | 宿主机单元测试，校验时钟解门控、GPIO 复用、DL1 环形缓冲、`AFE_I2S_CON3 = 0x0A09` 与停止流程。 |
