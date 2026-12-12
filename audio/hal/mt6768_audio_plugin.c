@@ -402,7 +402,7 @@ static uint32_t gMuted = 0U;
 
 static io_connect_t gConn = 0;
 static mach_vm_address_t gShmAddr = 0;
-static struct MerlinxAudioSharedHeader *gHdr = NULL;
+static struct Mt6768AudioSharedHeader *gHdr = NULL;
 static int16_t *gRingPcm = NULL;
 
 static const float kMinDb = -36.0f;
@@ -502,7 +502,7 @@ static void openKernelServiceLocked(void)
         IOServiceClose(conn);
         return;
     }
-    struct MerlinxAudioSharedHeader *hdr = (struct MerlinxAudioSharedHeader *)(uintptr_t)addr;
+    struct Mt6768AudioSharedHeader *hdr = (struct Mt6768AudioSharedHeader *)(uintptr_t)addr;
     if (hdr->magic != MERLINX_AUDIO_SHM_MAGIC) {
         IOConnectUnmapMemory64(conn, 0, mach_task_self(), addr);
         IOServiceClose(conn);
