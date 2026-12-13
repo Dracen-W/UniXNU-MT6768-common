@@ -22,6 +22,7 @@ typedef struct {
 
     /* Simulated KTD3137 at 0x37 */
     uint8_t ktd_regs[256];
+    uint8_t ktd_reg_ptr;
     bool force_timeout;
     bool force_arb_lost;
 } mock_i2c_t;
@@ -62,28 +63,16 @@ static void mock_execute_start(mock_i2c_t *m) {
         return;
     }
 
-    if ((ctrl & (MT6768_I2C_CTRL_DIR_CHANGE | MT6768_I2C_CTRL_RS)) ==
-        (MT6768_I2C_CTRL_DIR_CHANGE | MT6768_I2C_CTRL_RS)) {
-        assert(!is_read);
-        assert(transac == 2U);
-        assert(tlen == 1U && m->tx_count == 1U);
-        assert(aux >= 1U && aux <= MT6768_I2C_FIFO_MAX);
-        uint8_t reg = m->tx_fifo[0];
-        m->rx_pos = 0U;
-        m->rx_count = aux;
-        for (size_t i = 0U; i < aux; ++i) {
-            m->rx_fifo[i] = m->ktd_regs[(uint8_t)(reg + i)];
-        }
-        m->regs[MT6768_I2C_REG_INTR_STAT >> 2] = MT6768_I2C_INTR_TRANSAC_COMP;
-        return;
-    }
+    /* Two-phase PIO mode must never set DIR_CHANGE or RS. */
+    assert((ctrl & (MT6768_I2C_CTRL_DIR_CHANGE | MT6768_I2C_CTRL_RS)) == 0U);
+    assert(aux == 0U);
 
     if (is_read) {
         assert(transac == 1U);
         m->rx_pos = 0U;
         m->rx_count = tlen;
         for (size_t i = 0U; i < tlen; ++i) {
-            m->rx_fifo[i] = m->ktd_regs[i];
+            m->rx_fifo[i] = m->ktd_regs[(uint8_t)(m->ktd_reg_ptr + i)];
         }
         m->regs[MT6768_I2C_REG_INTR_STAT >> 2] = MT6768_I2C_INTR_TRANSAC_COMP;
         return;
@@ -92,10 +81,10 @@ static void mock_execute_start(mock_i2c_t *m) {
     /* Write */
     assert(transac == 1U);
     assert(m->tx_count == tlen);
-    if (tlen >= 2U) {
-        uint8_t reg = m->tx_fifo[0];
+    if (tlen >= 1U) {
+        m->ktd_reg_ptr = m->tx_fifo[0];
         for (size_t i = 1U; i < tlen; ++i) {
-            m->ktd_regs[(uint8_t)(reg + i - 1U)] = m->tx_fifo[i];
+            m->ktd_regs[(uint8_t)(m->ktd_reg_ptr + i - 1U)] = m->tx_fifo[i];
         }
     }
     m->regs[MT6768_I2C_REG_INTR_STAT >> 2] = MT6768_I2C_INTR_TRANSAC_COMP;
@@ -184,9 +173,9 @@ int main(void) {
     assert(mt6768_i2c_write_read(&bus, 0x37U, (const uint8_t[]){0x04U}, 1U, pair, 2U) == MT6768_I2C_OK);
     assert(pair[0] == 0x05U && pair[1] == 0xA0U);
 
-    /* 3. Standalone read */
+    /* 3. Standalone read (reads from last reg pointer 0x04) */
     assert(mt6768_i2c_read(&bus, 0x37U, &val, 1U) == MT6768_I2C_OK);
-    assert(val == 0x18U);
+    assert(val == 0x05U);
 
     /* 4. NACK on absent slave (0x36 LM3697 not present on KTD3137 board) */
     assert(mt6768_i2c_reg_read8(&bus, 0x36U, 0x00U, &val) == MT6768_I2C_ERR_NACK);

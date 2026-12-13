@@ -159,6 +159,7 @@ int mt6768_i2c_write(mt6768_i2c_t *bus, uint8_t addr7,
            MT6768_I2C_CTRL_ACKERR_DET_EN | MT6768_I2C_CTRL_CLK_EXT_EN);
     i2c_wr(bus, MT6768_I2C_REG_SLAVE_ADDR, (uint32_t)addr7 << 1);
     i2c_wr(bus, MT6768_I2C_REG_TRANSFER_LEN, (uint32_t)tx_len);
+    i2c_wr(bus, MT6768_I2C_REG_TRANSFER_LEN_AUX, 0U);
     i2c_wr(bus, MT6768_I2C_REG_TRANSAC_LEN, 1U);
     i2c_wr(bus, MT6768_I2C_REG_DELAY_LEN, MT6768_I2C_DELAY_LEN_DEFAULT);
 
@@ -187,6 +188,7 @@ int mt6768_i2c_read(mt6768_i2c_t *bus, uint8_t addr7,
            MT6768_I2C_CTRL_ACKERR_DET_EN | MT6768_I2C_CTRL_CLK_EXT_EN);
     i2c_wr(bus, MT6768_I2C_REG_SLAVE_ADDR, ((uint32_t)addr7 << 1) | 1U);
     i2c_wr(bus, MT6768_I2C_REG_TRANSFER_LEN, (uint32_t)rx_len);
+    i2c_wr(bus, MT6768_I2C_REG_TRANSFER_LEN_AUX, 0U);
     i2c_wr(bus, MT6768_I2C_REG_TRANSAC_LEN, 1U);
     i2c_wr(bus, MT6768_I2C_REG_DELAY_LEN, MT6768_I2C_DELAY_LEN_DEFAULT);
 
@@ -206,7 +208,6 @@ int mt6768_i2c_write_read(mt6768_i2c_t *bus, uint8_t addr7,
                           const uint8_t *tx, size_t tx_len,
                           uint8_t *rx, size_t rx_len) {
     int rc;
-    size_t i;
 
     if (!bus || !tx || !rx || addr7 > 0x7FU ||
         tx_len == 0U || tx_len > MT6768_I2C_FIFO_MAX ||
@@ -214,36 +215,16 @@ int mt6768_i2c_write_read(mt6768_i2c_t *bus, uint8_t addr7,
         return MT6768_I2C_ERR_ARG;
     }
 
-    i2c_wr(bus, MT6768_I2C_REG_INTR_MASK, 0U);
-    i2c_wr(bus, MT6768_I2C_REG_INTR_STAT, MT6768_I2C_INTR_ALL);
-    i2c_wr(bus, MT6768_I2C_REG_FIFO_ADDR_CLR, MT6768_I2C_FIFO_CLR_EN);
-
-    /* Combined write-then-read with repeated START (aux_len_reg = 1 on MT6768). */
-    i2c_wr(bus, MT6768_I2C_REG_CONTROL,
-           MT6768_I2C_CTRL_ACKERR_DET_EN |
-           MT6768_I2C_CTRL_CLK_EXT_EN |
-           MT6768_I2C_CTRL_DIR_CHANGE |
-           MT6768_I2C_CTRL_RS);
-    i2c_wr(bus, MT6768_I2C_REG_SLAVE_ADDR, (uint32_t)addr7 << 1);
-    i2c_wr(bus, MT6768_I2C_REG_TRANSFER_LEN, (uint32_t)tx_len);
-    i2c_wr(bus, MT6768_I2C_REG_TRANSFER_LEN_AUX, (uint32_t)rx_len);
-    i2c_wr(bus, MT6768_I2C_REG_TRANSAC_LEN, 2U);
-    i2c_wr(bus, MT6768_I2C_REG_DELAY_LEN, MT6768_I2C_DELAY_LEN_DEFAULT);
-
-    for (i = 0U; i < tx_len; ++i) {
-        i2c_wr(bus, MT6768_I2C_REG_DATA_PORT, tx[i]);
-    }
-
-    i2c_wr(bus, MT6768_I2C_REG_START, MT6768_I2C_START_EN);
-    rc = i2c_wait_done(bus);
+    /*
+     * Use two clean single-direction FIFO transactions (write register pointer,
+     * then clear FIFO and read) to avoid MT6768 v2 PIO WRRD FIFO pointer
+     * aliasing where DATA_PORT returns stale TX bytes instead of RX bytes.
+     */
+    rc = mt6768_i2c_write(bus, addr7, tx, tx_len);
     if (rc != MT6768_I2C_OK) {
         return rc;
     }
-
-    for (i = 0U; i < rx_len; ++i) {
-        rx[i] = (uint8_t)(i2c_rd(bus, MT6768_I2C_REG_DATA_PORT) & 0xFFU);
-    }
-    return MT6768_I2C_OK;
+    return mt6768_i2c_read(bus, addr7, rx, rx_len);
 }
 
 int mt6768_i2c_reg_write8(mt6768_i2c_t *bus, uint8_t addr7,
