@@ -63,3 +63,12 @@ SoC-level MT6768 AFE playback and generic iOS CoreAudio HAL driver (board-specif
 | `audio/mt6768_afe.c` | Freestanding C11 implementation of AFE DL1 DMA (48 kHz 16-bit stereo), I2S3 standard AFE clock mode (`AFE_I2S_CON3 = 0x0A09`, `AUDIO_TOP_CON1` `I2S4_BCLK` un-gated), and ADDA routing. |
 | `audio/hal/mt6768_audio_plugin.c` | Clean-room iOS ARM64 CoreAudio `AudioServerPlugIn` exposing the 4 BuiltIn devices (`Speaker`, `Hawking`, `Actuator`, `Codec`) over the shared DMA ring. |
 | `tests/test_mt6768_afe.c` | Host unit tests verifying clock un-gating, GPIO pinmux, DL1 ring setup, `AFE_I2S_CON3 = 0x0A09`, and clean shutdown. |
+## I2C v2 PIO/FIFO Controller (`i2c/` + `include/mt6768_i2c/`)
+
+OS-agnostic polling PIO/FIFO driver for MT6768 AP I2C controllers (`mt_i2c_regs_v2`, e.g., `i2c0@11007000`), shared by panel backlight ICs, battery fuel gauges, and other short-transfer I2C peripherals:
+
+| Path | Responsibility |
+| --- | --- |
+| `include/mt6768_i2c/mt6768_i2c.h` | Register map (`mt_i2c_regs_v2`), `INFRACFG_AO` `CLK_IFR_I2C_AP` gate bit, `mt6768_i2c_ops_t`, and write/read/combined-WRRD API. |
+| `i2c/mt6768_i2c.c` | Freestanding C11 8-byte FIFO polling driver preserving bootloader-calibrated timing across soft resets, with automatic timeout/arbitration recovery. |
+| `tests/test_mt6768_i2c.c` | Host unit tests covering clock un-gating, timing preservation, WRRD repeated-START transfers, NACK probing, and timeout/arbitration reset recovery. |

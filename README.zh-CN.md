@@ -63,3 +63,12 @@ SoC 级 MT6768 AFE 播放核心与通用 iOS CoreAudio HAL 插件（具体机型
 | `audio/mt6768_afe.c` | 纯 C11 实现：AFE DL1 DMA（48 kHz 16-bit 立体声）、I2S3 标准 AFE 时钟模式（`AFE_I2S_CON3 = 0x0A09`，放开 `AUDIO_TOP_CON1` `I2S4_BCLK` 门控）与 ADDA 互连。 |
 | `audio/hal/mt6768_audio_plugin.c` | 洁净室 iOS ARM64 CoreAudio `AudioServerPlugIn`，暴露 4 个 BuiltIn 设备（`Speaker`、`Hawking`、`Actuator`、`Codec`）并对接共享 DMA 环。 |
 | `tests/test_mt6768_afe.c` | 宿主机单元测试，校验时钟解门控、GPIO 复用、DL1 环形缓冲、`AFE_I2S_CON3 = 0x0A09` 与停止流程。 |
+## I2C v2 PIO/FIFO 控制器（`i2c/` + `include/mt6768_i2c/`）
+
+面向 MT6768 AP I2C 控制器（`mt_i2c_regs_v2`，如 `i2c0@11007000`）的操作系统无关轮询式 PIO/FIFO 驱动，供面板背光芯片、电量计与其他短报文 I2C 外设复用：
+
+| 路径 | 职责 |
+| --- | --- |
+| `include/mt6768_i2c/mt6768_i2c.h` | `mt_i2c_regs_v2` 寄存器定义、`INFRACFG_AO` `CLK_IFR_I2C_AP` 门控位、`mt6768_i2c_ops_t` 以及读写与组合 WRRD 接口。 |
+| `i2c/mt6768_i2c.c` | 纯 C11 8 字节 FIFO 轮询驱动，软复位时保留引导程序校准好的总线时序，并支持超时/仲裁丢失自动恢复。 |
+| `tests/test_mt6768_i2c.c` | 宿主机单元测试，覆盖时钟解门控、时序保留、Repeated-START 组合读写、NACK 探测与超时/仲裁复位恢复。 |
