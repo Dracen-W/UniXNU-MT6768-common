@@ -85,8 +85,9 @@ void mt6768_thermal_default_cal(mt6768_thermal_cal_t *cal)
     cal->degc_cali    = 40;
     cal->o_slope      = 0;
     cal->o_slope_sign = 0;
+    volatile int32_t *vts = cal->vts;
     for (uint32_t i = 0U; i < MT6768_THERM_NUM_SENSORS; ++i) {
-        cal->vts[i] = 260;
+        vts[i] = 260;
     }
 }
 
